@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DBV → ZG Bike Weather (Hourly)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
+    background: #f7f8fa;
+    color: #1a1f2e;
+    padding: 16px;
+    line-height: 1.5;
+  }
+  .container { max-width: 1300px; margin: 0 auto; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
+  h1 { font-size: 20px; color: #0a2351; }
+  .subtitle { color: #6b7280; font-size: 13px; margin-bottom: 16px; }
+  .refresh-btn {
+    background: #0a2351; color: white; border: none; padding: 8px 14px;
+    border-radius: 6px; font-size: 13px; cursor: pointer; font-weight: 500;
+  }
+  .refresh-btn:hover { background: #163a7d; }
+  .refresh-btn:disabled { opacity: 0.5; cursor: wait; }
+  .config-bar {
+    background: white; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px;
+    display: flex; gap: 16px; align-items: center; flex-wrap: wrap; font-size: 13px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .config-bar label { color: #6b7280; }
+  .config-bar input, .config-bar select {
+    border: 1px solid #d1d5db; padding: 6px 10px; border-radius: 4px;
+    font-size: 13px; font-family: inherit;
+  }
+  .day-section { background: white; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+  .day-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 2px solid #e13c3c; flex-wrap: wrap; }
+  .day-title { font-size: 17px; font-weight: 600; color: #0a2351; }
+  .day-route { color: #6b7280; font-size: 12px; }
+  .day-date { color: #9ca3af; font-size: 12px; margin-left: auto; }
+
+  .city-block { margin-bottom: 18px; padding: 12px; background: #fafbfc; border-radius: 8px; border: 1px solid #eef0f3; }
+  .city-name { font-weight: 600; color: #0a2351; font-size: 14px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+  .city-name .verdict-pill { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+  .pill-green { background: #d1fae5; color: #065f46; }
+  .pill-yellow { background: #fef3c7; color: #92400e; }
+  .pill-orange { background: #fed7aa; color: #9a3412; }
+  .pill-red { background: #fecaca; color: #991b1b; }
+
+  .timeslots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .slot {
+    padding: 8px 10px; border-radius: 6px; background: white; border: 1px solid #e5e7eb;
+    font-size: 12px;
+  }
+  .slot-label { font-weight: 600; color: #374151; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+  .slot-icon { font-size: 14px; }
+  .slot-row { display: flex; justify-content: space-between; padding: 2px 0; color: #4b5563; }
+  .slot-row.temp { color: #0a2351; font-weight: 500; }
+  .slot-bg-green  { background: #ecfdf5; border-color: #a7f3d0; }
+  .slot-bg-yellow { background: #fffbeb; border-color: #fde68a; }
+  .slot-bg-orange { background: #fff7ed; border-color: #fed7aa; }
+  .slot-bg-red    { background: #fef2f2; border-color: #fecaca; }
+
+  .rain-0 { color: #10b981; }
+  .rain-low { color: #f59e0b; }
+  .rain-med { color: #f97316; }
+  .rain-high { color: #dc2626; font-weight: 600; }
+  .wind-low { color: #10b981; }
+  .wind-med { color: #f59e0b; }
+  .wind-high { color: #dc2626; font-weight: 600; }
+
+  .model-toggle { display: flex; gap: 6px; flex-wrap: wrap; }
+  .model-toggle button {
+    padding: 5px 10px; font-size: 11px; border: 1px solid #d1d5db;
+    background: white; border-radius: 4px; cursor: pointer; font-family: inherit;
+  }
+  .model-toggle button.active { background: #0a2351; color: white; border-color: #0a2351; }
+
+  .verdict-box { background: #0a2351; color: white; padding: 14px 18px; border-radius: 10px; margin-top: 16px; font-size: 13px; line-height: 1.6; }
+  .verdict-box .key { color: #ffd966; font-weight: 600; }
+  .loading { text-align: center; padding: 40px; color: #6b7280; }
+  .error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 14px; border-radius: 8px; margin-bottom: 16px; }
+  .last-updated { font-size: 11px; color: #9ca3af; text-align: right; margin-top: 8px; }
+  .legend { font-size: 11px; color: #6b7280; padding: 8px 10px; background: #f0f2f5; border-radius: 6px; display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+
+  @media (max-width: 700px) {
+    body { padding: 10px; }
+    h1 { font-size: 17px; }
+    .timeslots { grid-template-columns: repeat(2, 1fr); }
+    .slot { font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <div>
+    <h1>🏍️ Bike Weather — DBV → ZG (Hourly)</h1>
+    <p class="subtitle">Time-of-day splits · live from Open-Meteo</p>
+  </div>
+  <button class="refresh-btn" id="refresh-btn" onclick="loadAll()">Refresh now</button>
+</header>
+
+<div class="config-bar">
+  <label>Saturday:</label>
+  <input type="date" id="sat-date" value="2026-05-09">
+  <label>Sunday:</label>
+  <input type="date" id="sun-date" value="2026-05-10">
+  <label>Model:</label>
+  <select id="model-select">
+    <option value="best_match" selected>Best match (consensus)</option>
+    <option value="ecmwf_ifs025">ECMWF (Europe)</option>
+    <option value="gfs_seamless">GFS (US)</option>
+    <option value="icon_seamless">ICON (Germany)</option>
+    <option value="gem_seamless">GEM (Canada)</option>
+  </select>
+  <button class="refresh-btn" onclick="loadAll()">Apply</button>
+</div>
+
+<div class="legend">
+  <span><strong>Rain:</strong></span>
+  <span><span class="dot" style="background:#10b981"></span>0 mm dry</span>
+  <span><span class="dot" style="background:#f59e0b"></span>0.1–1 mm light</span>
+  <span><span class="dot" style="background:#f97316"></span>1–3 mm moderate</span>
+  <span><span class="dot" style="background:#dc2626"></span>3+ mm heavy</span>
+  <span style="margin-left:8px"><strong>Gusts:</strong></span>
+  <span><span class="dot" style="background:#10b981"></span>&lt;25 km/h</span>
+  <span><span class="dot" style="background:#f59e0b"></span>25–40</span>
+  <span><span class="dot" style="background:#dc2626"></span>40+</span>
+</div>
+
+<div id="error-area"></div>
+<div id="content"></div>
+<div class="last-updated" id="last-updated"></div>
+
+</div>
+
+<script>
+const SATURDAY_ROUTE = [
+  { name: 'Dubrovnik', lat: 42.6507, lon: 18.0944 },
+  { name: 'Makarska',  lat: 43.2974, lon: 17.0178 },
+  { name: 'Split',     lat: 43.5081, lon: 16.4402 },
+  { name: 'Zadar',     lat: 44.1194, lon: 15.2314 },
+];
+
+const SUNDAY_ROUTE = [
+  { name: 'Zadar',  lat: 44.1194, lon: 15.2314 },
+  { name: 'Gospić', lat: 44.5469, lon: 15.3744 },
+  { name: 'Zagreb', lat: 45.8150, lon: 15.9819 },
+];
+
+const TIME_SLOTS = [
+  { label: 'Morning',   icon: '🌅', range: [5, 11],  short: '05–11' },
+  { label: 'Afternoon', icon: '☀️', range: [11, 17], short: '11–17' },
+  { label: 'Evening',   icon: '🌆', range: [17, 22], short: '17–22' },
+  { label: 'Night',     icon: '🌙', range: [22, 29], short: '22–05' }, // wraps next day, handled below
+];
+
+async function fetchHourly(lat, lon, date, model) {
+  // Get next day too so 'night' slot can wrap
+  const next = new Date(date); next.setDate(next.getDate() + 1);
+  const nextStr = next.toISOString().slice(0, 10);
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+              `&hourly=temperature_2m,precipitation,precipitation_probability,wind_speed_10m,wind_gusts_10m,weather_code,cloud_cover` +
+              `&timezone=Europe%2FZagreb&start_date=${date}&end_date=${nextStr}&models=${model}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
+
+function aggregateSlot(hourly, dateStr, startHour, endHour) {
+  // Find indices for the given date+hour range
+  const times = hourly.time;
+  const target = `${dateStr}T`;
+  let temps = [], precs = [], probs = [], winds = [], gusts = [], codes = [];
+
+  for (let i = 0; i < times.length; i++) {
+    const t = times[i];
+    if (!t.startsWith(target) && endHour <= 24) continue;
+    let hour;
+    if (t.startsWith(target)) {
+      hour = parseInt(t.slice(11, 13));
+    } else if (endHour > 24) {
+      // For night slot wrapping, accept hours from next day
+      const next = new Date(dateStr); next.setDate(next.getDate() + 1);
+      const nextStr = next.toISOString().slice(0, 10);
+      if (!t.startsWith(`${nextStr}T`)) continue;
+      hour = parseInt(t.slice(11, 13)) + 24; // shift
+    } else {
+      continue;
+    }
+    if (hour >= startHour && hour < endHour) {
+      if (hourly.temperature_2m?.[i] !== null) temps.push(hourly.temperature_2m[i]);
+      if (hourly.precipitation?.[i] !== null) precs.push(hourly.precipitation[i]);
+      if (hourly.precipitation_probability?.[i] !== null) probs.push(hourly.precipitation_probability[i]);
+      if (hourly.wind_speed_10m?.[i] !== null) winds.push(hourly.wind_speed_10m[i]);
+      if (hourly.wind_gusts_10m?.[i] !== null) gusts.push(hourly.wind_gusts_10m[i]);
+      if (hourly.weather_code?.[i] !== null) codes.push(hourly.weather_code[i]);
+    }
+  }
+  if (temps.length === 0) return null;
+  return {
+    tempMin: Math.min(...temps),
+    tempMax: Math.max(...temps),
+    rainTotal: precs.reduce((a,b)=>a+b,0),
+    rainProbMax: probs.length ? Math.max(...probs) : null,
+    windMax: winds.length ? Math.max(...winds) : null,
+    gustMax: gusts.length ? Math.max(...gusts) : null,
+    code: codes.length ? mostCommonCode(codes) : null,
+  };
+}
+
+function mostCommonCode(codes) {
+  const counts = {};
+  codes.forEach(c => counts[c] = (counts[c] || 0) + 1);
+  return parseInt(Object.entries(counts).sort((a,b) => b[1]-a[1])[0][0]);
+}
+
+function rainClass(mm) {
+  if (mm === null || mm === undefined) return '';
+  if (mm < 0.1) return 'rain-0';
+  if (mm < 1)   return 'rain-low';
+  if (mm < 3)   return 'rain-med';
+  return 'rain-high';
+}
+
+function windClass(kmh) {
+  if (kmh === null || kmh === undefined) return '';
+  if (kmh < 25) return 'wind-low';
+  if (kmh < 40) return 'wind-med';
+  return 'wind-high';
+}
+
+function slotBg(rain, gusts) {
+  if (rain >= 3 || gusts >= 50) return 'slot-bg-red';
+  if (rain >= 1 || gusts >= 40) return 'slot-bg-orange';
+  if (rain >= 0.1 || gusts >= 25) return 'slot-bg-yellow';
+  return 'slot-bg-green';
+}
+
+function fmt(n, dec=0) {
+  if (n === null || n === undefined) return '—';
+  return Number(n).toFixed(dec);
+}
+
+function weatherEmoji(code) {
+  if (code === null) return '';
+  if (code === 0) return '☀️';
+  if (code <= 2) return '🌤️';
+  if (code === 3) return '☁️';
+  if (code >= 45 && code <= 48) return '🌫️';
+  if (code >= 51 && code <= 57) return '🌦️';
+  if (code >= 61 && code <= 67) return '🌧️';
+  if (code >= 71 && code <= 77) return '🌨️';
+  if (code >= 80 && code <= 82) return '🌧️';
+  if (code >= 95) return '⛈️';
+  return '';
+}
+
+function buildSlotHtml(slot, agg) {
+  if (!agg) {
+    return `<div class="slot">
+      <div class="slot-label">${slot.icon} ${slot.label}<span style="font-weight:400;color:#9ca3af;font-size:10px">${slot.short}</span></div>
+      <div style="color:#9ca3af;text-align:center;padding:8px 0;font-size:11px">No data</div>
+    </div>`;
+  }
+  const bg = slotBg(agg.rainTotal, agg.gustMax);
+  return `
+    <div class="slot ${bg}">
+      <div class="slot-label">
+        <span>${slot.icon} ${slot.label}</span>
+        <span style="font-weight:400;color:#9ca3af;font-size:10px">${slot.short}</span>
+      </div>
+      <div class="slot-row temp">
+        <span>${weatherEmoji(agg.code)} Temp</span>
+        <span>${fmt(agg.tempMin,0)}–${fmt(agg.tempMax,0)}°C</span>
+      </div>
+      <div class="slot-row">
+        <span>Rain</span>
+        <span class="${rainClass(agg.rainTotal)}">${fmt(agg.rainTotal,1)} mm · ${fmt(agg.rainProbMax,0)}%</span>
+      </div>
+      <div class="slot-row">
+        <span>Gusts</span>
+        <span class="${windClass(agg.gustMax)}">${fmt(agg.gustMax,0)} km/h</span>
+      </div>
+    </div>
+  `;
+}
+
+function cityVerdict(slots) {
+  // Worst slot determines pill
+  let worst = 'green';
+  const order = { green: 0, yellow: 1, orange: 2, red: 3 };
+  slots.forEach(s => {
+    if (!s) return;
+    let level = 'green';
+    if (s.rainTotal >= 3 || s.gustMax >= 50) level = 'red';
+    else if (s.rainTotal >= 1 || s.gustMax >= 40) level = 'orange';
+    else if (s.rainTotal >= 0.1 || s.gustMax >= 25) level = 'yellow';
+    if (order[level] > order[worst]) worst = level;
+  });
+  const labels = { green: 'Clean', yellow: 'Watch', orange: 'Wet', red: 'Tough' };
+  return { class: `pill-${worst}`, text: labels[worst] };
+}
+
+async function renderRoute(route, date, label, routeDesc, model) {
+  let cityHtmls = [];
+
+  for (const city of route) {
+    try {
+      const data = await fetchHourly(city.lat, city.lon, date, model);
+      const slots = TIME_SLOTS.map(s => aggregateSlot(data.hourly, date, s.range[0], s.range[1]));
+      const verdict = cityVerdict(slots);
+      const slotsHtml = TIME_SLOTS.map((s, i) => buildSlotHtml(s, slots[i])).join('');
+      cityHtmls.push(`
+        <div class="city-block">
+          <div class="city-name">
+            ${city.name}
+            <span class="verdict-pill ${verdict.class}">${verdict.text}</span>
+          </div>
+          <div class="timeslots">${slotsHtml}</div>
+        </div>
+      `);
+    } catch (e) {
+      cityHtmls.push(`<div class="city-block"><div class="city-name">${city.name}</div><div style="color:#dc2626">Error: ${e.message}</div></div>`);
+    }
+  }
+
+  return `
+    <div class="day-section">
+      <div class="day-header">
+        <div class="day-title">${label}</div>
+        <div class="day-route">${routeDesc}</div>
+        <div class="day-date">${date} · model: ${model.replace('_seamless','').replace('_ifs025','').toUpperCase()}</div>
+      </div>
+      ${cityHtmls.join('')}
+    </div>
+  `;
+}
+
+async function loadAll() {
+  const btn = document.getElementById('refresh-btn');
+  btn.disabled = true;
+  btn.textContent = 'Loading…';
+  document.getElementById('error-area').innerHTML = '';
+  document.getElementById('content').innerHTML = '<div class="loading">Fetching hourly forecasts for 7 cities × 24 hours each…</div>';
+
+  const satDate = document.getElementById('sat-date').value;
+  const sunDate = document.getElementById('sun-date').value;
+  const model = document.getElementById('model-select').value;
+
+  try {
+    const satHtml = await renderRoute(SATURDAY_ROUTE, satDate, 'Saturday — DBV → Zadar', 'Dubrovnik → Makarska → Split → Zadar', model);
+    const sunHtml = await renderRoute(SUNDAY_ROUTE,   sunDate, 'Sunday — Zadar → Zagreb', 'Zadar → Gospić → Zagreb (Velebit crossing)', model);
+    const verdict = `
+      <div class="verdict-box">
+        <div style="margin-bottom:8px"><strong style="font-size:14px">How to read this</strong></div>
+        <p><span class="key">Each city has 4 time slots.</span> Pill at the top of each city = worst slot of that day.</p>
+        <p style="margin-top:6px"><strong>Slot colors:</strong> green = ride freely, yellow = some weather but fine, orange = wet/windy, red = tough conditions.</p>
+        <p style="margin-top:6px"><strong>Switch models</strong> in the dropdown to see disagreement. "Best match" = consensus blend (Open-Meteo's recommended).</p>
+        <p style="margin-top:6px">Refresh on the morning of departure for the latest run.</p>
+      </div>
+    `;
+    document.getElementById('content').innerHTML = satHtml + sunHtml + verdict;
+    document.getElementById('last-updated').textContent = `Last refreshed: ${new Date().toLocaleString('en-GB')}`;
+  } catch (e) {
+    document.getElementById('error-area').innerHTML = `<div class="error">Failed to load: ${e.message}</div>`;
+    document.getElementById('content').innerHTML = '';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Refresh now';
+  }
+}
+
+loadAll();
+</script>
+</body>
+</html>
